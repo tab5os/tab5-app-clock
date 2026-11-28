@@ -1,20 +1,44 @@
-# M5 sample: a compact clock for the overlay corner. Its "alert" command
-# opens an alert audio stream for 2 s (media streams duck meanwhile).
+# Clock: clock faces, alarms, a timer, a stopwatch and a world clock, drawn on
+# a ui.canvas; compact in an overlay corner. "background" is asked for when
+# the first alarm or timer is set (it rings off screen), power.lock lights the
+# screen for an alarm and keeps the board from soft-off while one is set.
+# "camera" and the alert/media/camera commands are M5 test hooks
+# (tools/hil/m5_check.py, tools/sim_check.py).
 id          = "com.tab5os.clock"
 name        = "Clock"
-version     = "1.0.0"
+version     = "2.0.0"
 entry       = "main.lua"
-memory_mb   = 1
-permissions = ["camera"]
+memory_mb   = 2
+permissions = ["background", "power.lock", "camera"]
+
+[[commands]]
+id    = "alarms"
+title = "Alarms"
+
+[[commands]]
+id    = "timer"
+title = "Timer"
+
+[[commands]]
+id    = "stopwatch"
+title = "Stopwatch"
+
+[[commands]]
+id    = "world"
+title = "World clock"
+
+[[commands]]
+id    = "selfcheck"
+title = "Clock: self-check"
 
 [[commands]]
 id    = "alert"
-title = "Play an alert (ducks media)"
+title = "Test: play an alert (ducks media)"
 
 [[commands]]
 id    = "camera"
-title = "Try to take the camera"
+title = "Test: try to take the camera"
 
 [[commands]]
 id    = "media"
-title = "Play media audio (pauses other media)"
+title = "Test: play media audio (pauses other media)"
