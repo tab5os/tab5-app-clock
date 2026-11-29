@@ -826,6 +826,10 @@ set_page = function(id)
   tabs:hide(compact)
   alarm_box:hide(not show_alarms)
   wfield:hide(not (page == "world" and not compact))
+  for _, p in ipairs({ "clock", "alarms", "timer", "stopwatch", "world" }) do
+    local b = win:find("tab_" .. p)
+    if b then b:set_text((p == id and "• " or "") .. TITLES[p]) end
+  end
   if not compact then
     if show_alarms then afield:focus()
     elseif page == "world" then wfield:focus()
@@ -910,6 +914,36 @@ local function selected_alarm()
   local i = alist:selected()
   return i and alarms[i] and i
 end
+local PRESETS = { 60000, 300000, 600000, 900000, 1500000 }
+local preset_idx = 0
+key("Ctrl+P", "Timer: cycle quick preset (1/5/10/15/25 min)", function()
+  if page ~= "timer" then set_page("timer") end
+  preset_idx = preset_idx % #PRESETS + 1
+  tmr.total, tmr.entry, tmr.state = PRESETS[preset_idx], "", "idle"
+  kv.set("timer_last", tmr.total)
+  ui.toast("Timer preset: " .. (tmr.total // 60000) .. " min", 1200)
+  canvas:redraw()
+end)
+key("Ctrl+E", "Stopwatch: export laps to data:/laps.txt", function()
+  if #sw.laps == 0 then ui.toast("No laps to export", 1200); return end
+  local lines = {}
+  local prev = 0
+  for i, t in ipairs(sw.laps) do
+    local split = t - prev; prev = t
+    lines[i] = string.format("Lap %2d   split %02d:%02d.%02d   total %02d:%02d.%02d",
+      i, split // 60000, (split // 1000) % 60, (split // 10) % 100,
+      t // 60000, (t // 1000) % 60, (t // 10) % 100)
+  end
+  local ok = fs.write("data:/laps.txt", table.concat(lines, "\n") .. "\n")
+  ui.toast(ok and ("Saved " .. #sw.laps .. " laps to data:/laps.txt") or "Save failed", 1800)
+end)
+key("Esc", nil, function()
+  if page == "alarms" and afield._editing then
+    afield._editing = nil
+    afield:set_text("")
+    alist:focus()
+  end
+end)
 key("d", "Delete the selected alarm", function()
   local i = selected_alarm()
   if not i then return end
