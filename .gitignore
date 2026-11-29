@@ -1,3 +1,5 @@
+.tab5/
+dist/
 *.tba
 *.tba.sig
 .DS_Store

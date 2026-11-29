@@ -1,6 +1,19 @@
 {
   "$schema": "https://raw.githubusercontent.com/LuaLS/vscode-lua/master/setting/schema.json",
   "runtime.version": "Lua 5.4",
-  "workspace.library": ["${workspaceFolder}/../tab5os/sdk"],
-  "workspace.checkThirdParty": false
+  "runtime.builtin": {
+    "io": "disable",
+    "debug": "disable",
+    "package": "disable"
+  },
+  "workspace.library": [
+    "${workspaceFolder}/.tab5/types"
+  ],
+  "workspace.checkThirdParty": false,
+  "diagnostics.globals": [
+    "on_command",
+    "on_suspend",
+    "on_resume",
+    "on_trigger"
+  ]
 }
