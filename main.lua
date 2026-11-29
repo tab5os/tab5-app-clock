@@ -303,6 +303,7 @@ end
 ring_sound = function(on)
   if not on then
     if ring_stream then pcall(ring_stream.close, ring_stream); ring_stream = nil end
+    pcall(sys.notify, { led = "auto" })
     return
   end
   pattern = pattern or make_pattern()
@@ -321,6 +322,7 @@ local function start_ring(r)
   ui.show()
   if not compact then win_focus_tab() end
   ring_sound(true)
+  pcall(ui.notify, { title = (r.kind == "timer" and "Timer done" or "Alarm"), body = r.title or "", led = "#f59e0b" })
   if ring_timer then timer.cancel(ring_timer) end
   ring_timer = timer.every(300, function()
     if not ring then return end
