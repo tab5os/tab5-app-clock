@@ -269,7 +269,7 @@ local function update_locks()
   hold_screen(ring ~= nil)
 end
 
-local canvas, refresh_alarm_list, win_focus_tab, ring_sound   -- forward
+local canvas, refresh_alarm_list, win_focus_tab, ring_sound, relayout   -- forward
 
 local function stop_ring()
   if not ring then return end
@@ -277,6 +277,7 @@ local function stop_ring()
   if ring_timer then timer.cancel(ring_timer); ring_timer = nil end
   ring_sound(false)
   update_locks()
+  if relayout then relayout() end
   if canvas then canvas:redraw() end
 end
 
@@ -337,6 +338,7 @@ local function start_ring(r)
   update_locks()
   pcall(power.wake)
   ui.show()
+  if relayout then relayout() end
   if not compact then win_focus_tab() end
   ring_sound(true)
   pcall(ui.notify, { title = (r.kind == "timer" and "Timer done" or "Alarm"), body = r.title or "", led = "#f59e0b" })
@@ -466,10 +468,10 @@ local function draw_clock(c, w, h)
   local x0 = cx + R + 3 * m
   local y = m + 10
   c:text(x0, y, DAYS[p.wday + 1], "accent", "title", "lt")
-  c:text(x0, y + 40, string.format("%d %s %d", p.day, MONTHS[p.month], p.year), "dim", "body", "lt")
-  local big = (w - x0) >= 520 and h >= 420
-  big_time(c, x0 - 6, y + 80, p, big and "huge" or "big", big and "big" or "title", "lt", true)
-  y = y + 80 + (big and 170 or 80)
+  c:text(x0, y + 44, string.format("%d %s %d", p.day, MONTHS[p.month], p.year), "dim", "body", "lt")
+  local big = (w - x0) >= 520 and h >= 460
+  big_time(c, x0 - 6, y + (big and 110 or 96), p, big and "huge" or "big", big and "big" or "title", "lt", true)
+  y = y + (big and 110 + 180 or 96 + 90)
   local off = local_offset(now.t)
   local zone = os.date("%Z", now.t)
   c:text(x0, y, (zone ~= "" and zone .. "  ·  " or "") .. fmt_offset(off), "dim", "small", "lt")
@@ -530,7 +532,7 @@ local function draw_timer(c, w, h)
   if editing then
     local shown = tmr.entry ~= "" and dur(entry_ms(tmr.entry)) or dur(tmr.total)
     c:text(cx, cy - 10, shown, tmr.entry ~= "" and "accent" or "text", font, "cm")
-    c:text(cx, cy + R * 0.42, tmr.entry ~= "" and "Space starts" or "Type digits: 1 3 0 = 1:30", "dim", "small", "cm")
+    c:text(cx, cy + R * 0.42, tmr.entry ~= "" and "Ready" or "00:00", "dim", "small", "cm")
   else
     c:text(cx, cy - 10, dur(left + 999), "text", font, "cm")
     c:text(cx, cy + R * 0.42, (tmr.state == "pause" and "Paused  ·  " or "") .. "of " .. dur(tmr.total), "dim", "small",
@@ -572,7 +574,7 @@ local function draw_stopwatch(c, w, h)
   local ma = rad(mins * 12 - 90)
   c:line(cx, y2, cx + cos(ma) * r2 * 0.85, y2 + sin(ma) * r2 * 0.85, "warn", 3)
   local tm = dur(el, true)
-  c:text(cx, cy - R * 0.32, tm, "text", R >= 260 and "big" or "title", "cm")
+  if not wide then c:text(cx, cy - R * 0.32, tm, "text", R >= 260 and "big" or "title", "cm") end
   c:line(cx - cos(sa) * R * 0.15, cy - sin(sa) * R * 0.15, cx + cos(sa) * R * 0.9, cy + sin(sa) * R * 0.9, "accent", 3)
   c:fill_circle(cx, cy, max(5, R * 0.035), "accent")
   -- laps
@@ -641,7 +643,8 @@ local function draw_world(c, w, h)
     if i > cols * rows then break end
     local col, row = (i - 1) % cols, (i - 1) // cols
     local x, y = m + col * (cw + m), m + row * (ch + m)
-    c:fill_rect(x, y, cw, ch, i == 1 and "surface2" or "surface", 16)
+    c:fill_rect(x, y, cw, ch, i == 1 and "surface2" or "surface", 4)
+    c:rect(x, y, cw, ch, i == 1 and "accent" or "border", 1, 4)
     local p = parts(t + e.off * 60, true)
     local R = 52
     face(c, x + 16 + R, y + ch // 2, R, p, 0, { numerals = false, seconds = false })
@@ -687,8 +690,7 @@ local function draw_ring(c, w, h)
     big_time(c, cx, cy - 10, p, R > 150 and "huge" or "big", "big", "cm", false)
     c:text(cx, cy + (R > 150 and 90 or 50), ring.title or "Alarm", "text", "title", "cm")
   end
-  c:text(cx, h - 40, ring.kind == "alarm" and "Tap or press Space to stop  ·  Z snoozes 9 min"
-                     or "Tap or press Space to stop  ·  + one more minute", "dim", "body", "cm")
+  c:text(cx, h - 40, ring.kind == "alarm" and "Alarm" or "Timer done", "dim", "body", "cm")
 end
 
 local function draw_compact(c, w, h)
@@ -696,7 +698,7 @@ local function draw_compact(c, w, h)
   if ring then
     c:clear(ring.kind == "timer" and "accent" or "warn")
     c:text(w // 2, h // 2 - 16, ring.kind == "timer" and "Time's up" or hm(p.hour, p.min, true), "bg", "big", "cm")
-    c:text(w // 2, h - 20, "Tap or press Space to stop", "bg", "small", "cm")
+    c:text(w // 2, h - 20, "Stop", "bg", "small", "cm")
     return
   end
   local R = floor(min(h / 2 - 10, w * 0.2))
@@ -848,11 +850,6 @@ end
 -- Tabs: with their Ctrl+N hints when there is room (these hold the keys), and
 -- a plain set for a split pane. The plain tabs and the timer / stopwatch
 -- buttons are built the first time they show (a quicker start).
-local tab_specs = {}
-for i, id in ipairs(PAGES) do
-  tab_specs[#tab_specs + 1] = ui.button{ TITLES[id], id = "tab_" .. id, key = "Ctrl+" .. i, hint = "Ctrl+" .. i,
-                                         on_press = function() set_page(id) end }
-end
 
 local function on_canvas_press(c, x, y)
   if ring then stop_ring(); return end
@@ -883,13 +880,16 @@ end
 local win = ui.window{
   title = "Clock",
   on_resize = function(w, ww, hh) width, height = ww, hh; layout() end,
-  ui.row{ id = "tabs", table.unpack(tab_specs) },
-  ui.column{ id = "stabs", hidden = true },
-  ui.column{ id = "pager", hidden = true },
+  ui.tabs{ id = "tabs", items = { "Clock", "Alarms", "Timer", "Stopwatch", "World" }, value = 1,
+           on_change = function(_, i) if PAGES[i] then set_page(PAGES[i]) end end },
   ui.canvas{ id = "cv", grow = 1, on_draw = draw, on_press = on_canvas_press },
   ui.column{ id = "tactions", hidden = true },
   ui.column{ id = "sactions", hidden = true },
-  ui.column{ id = "alarms", hidden = true, grow = 2,
+  ui.column{ id = "alarms", hidden = true, grow = 1, pad = 8, gap = 10,
+    ui.row{ gap = 12,
+      ui.text{ id = "anext", "", style = "title", grow = 1, ellipsis = true },
+      ui.text{ id = "anote", "", style = "small" },
+    },
     ui.field{ id = "afield", placeholder = "New alarm: 7:30 weekdays Gym",
               on_submit = function(f, text)
                 local a, err = parse_alarm(text)
@@ -906,7 +906,8 @@ local win = ui.window{
                 update_locks()
                 canvas:redraw()
               end },
-    ui.list{ id = "alist", items = {}, grow = 1, on_activate = function(l, i) toggle_alarm(i) end },
+    ui.list{ id = "alist", items = {}, grow = 1, empty = "No alarms yet: type a time above (7:30, 6:45pm weekdays Gym) and press Enter",
+             on_activate = function(l, i) toggle_alarm(i) end },
     ui.column{ id = "aactions" },
   },
   ui.field{ id = "wfield", hidden = true, placeholder = "Add a city: Tokyo, Paris, Mumbai…  (-Tokyo removes it)",
@@ -930,14 +931,11 @@ local win = ui.window{
             end },
 }
 canvas = win:find("cv")
-local tabs, stabs, pager, alarm_box, wfield = win:find("tabs"), win:find("stabs"), win:find("pager"), win:find("alarms"),
-                                              win:find("wfield")
+local tabs, alarm_box, wfield = win:find("tabs"), win:find("alarms"), win:find("wfield")
 afield, alist = win:find("afield"), win:find("alist")
 
 win_focus_tab = function()
-  local b = win:find((width >= 900 and "tab_" or "stab_") .. page)
-  if width < 700 then b = win:find("pagebtn") end
-  if b then b:focus() end
+  if tabs then tabs:focus() end
 end
 
 refresh_alarm_list = function()
@@ -947,8 +945,13 @@ refresh_alarm_list = function()
     items[#items + 1] = string.format("%s   %s\t%s · %s", t, a.label ~= "" and a.label or "Alarm", days_text(a.days),
                                       a.on and "On" or "Off")
   end
-  if #items == 0 then items = { "No alarms yet: type a time above and press Enter" } end
   alist:set_items(items)
+  local na, mins = next_alarm(tick_time())
+  win:find("anext"):set_text(na and (ui.icon.bell .. "  Next: " .. hm(na.h, na.m, true) ..
+    (na.label ~= "" and ("  " .. na.label) or "") .. "  ·  " .. in_text(mins))
+    or (#alarms == 0 and (ui.icon.bell .. "  No alarms") or (ui.icon.bell .. "  All alarms are off")))
+  win:find("anote"):set_text(bg_ok == false and "Background not allowed: alarms ring only while Clock is open"
+    or (cpu_lock and "Clock keeps running so alarms can ring" or ""))
 end
 
 local built = {}
@@ -965,19 +968,19 @@ local function build_once(box)
   elseif box == "pager" then
     b:button{ id = "pagebtn", TITLES[page], hint = "Ctrl+1-5", on_press = pick_page }
   elseif box == "aactions" then
-    b:row{ ui.button{ "On / off", hint = "Enter", on_press = function()
+    b:row{ ui.button{ ui.icon.power, hint = "Enter", on_press = function()
              local i = selected_alarm(); if i then toggle_alarm(i) end
            end },
-           ui.button{ id = "a_edit", "Edit", hint = "E", on_press = edit_alarm },
-           ui.button{ "Delete", hint = "D", on_press = delete_alarm } }
+           ui.button{ id = "a_edit", ui.icon.edit, hint = "E", on_press = edit_alarm },
+           ui.button{ ui.icon.trash, hint = "D", on_press = delete_alarm } }
   elseif box == "tactions" then
-    b:row{ ui.button{ id = "t_go", "Start", hint = "Space", on_press = start_stop },
-           ui.button{ id = "t_reset", "Reset", hint = "R", on_press = reset },
-           ui.button{ id = "t_plus", "+1 min", hint = "+", on_press = plus_minute } }
+    b:row{ ui.button{ id = "t_go", ui.icon.play, hint = "Space", on_press = start_stop },
+           ui.button{ id = "t_reset", ui.icon.undo, hint = "R", on_press = reset },
+           ui.button{ id = "t_plus", ui.icon.plus .. " 1m", hint = "+", on_press = plus_minute } }
   else
-    b:row{ ui.button{ id = "s_go", "Start", hint = "Space", on_press = start_stop },
-           ui.button{ id = "s_lap", "Lap", hint = "L", on_press = lap },
-           ui.button{ id = "s_reset", "Reset", hint = "R", on_press = reset } }
+    b:row{ ui.button{ id = "s_go", ui.icon.play, hint = "Space", on_press = start_stop },
+           ui.button{ id = "s_lap", ui.icon.clock .. "  Lap", hint = "L", on_press = lap },
+           ui.button{ id = "s_reset", ui.icon.undo, hint = "R", on_press = reset } }
   end
 end
 
@@ -987,9 +990,9 @@ sync_actions = function()
   local go = page == "timer" and win:find("t_go") or win:find("s_go")
   if not go then return end
   if page == "timer" then
-    go:set_text(tmr.state == "run" and "Pause" or (tmr.state == "pause" and "Resume" or "Start"))
+    go:set_text(tmr.state == "run" and ui.icon.pause or ui.icon.play)
   elseif page == "stopwatch" then
-    go:set_text(sw.running and "Stop" or ((sw.acc > 0) and "Resume" or "Start"))
+    go:set_text(sw.running and ui.icon.stop or ui.icon.play)
   end
 end
 
@@ -997,35 +1000,30 @@ set_page = function(id)
   page = id
   kv.set("page", id)
   local show_alarms = page == "alarms" and not compact
-  local show_stabs = not compact and width < 900 and width >= 700
-  if show_stabs then build_once("stabs") end
   if not compact and (page == "timer" or page == "stopwatch") then build_once(page == "timer" and "tactions" or "sactions") end
-  local show_pager = not compact and width < 700
-  if show_pager then build_once("pager") end
   if show_alarms then build_once("aactions") end
-  tabs:hide(compact or width < 900)
-  stabs:hide(not show_stabs)
-  pager:hide(not show_pager)
+  tabs:hide(compact)
+  for idx, p in ipairs(PAGES) do if p == id then tabs:set_value(idx); break end end
   if built.tactions then win:find("t_plus"):hide(width < 520) end   -- + still adds a minute
   if built.aactions then win:find("a_edit"):hide(width < 520) end   -- E still edits
-  if built.pager then win:find("pagebtn"):set_text(TITLES[page]) end
   win:find("tactions"):hide(compact or page ~= "timer")
   win:find("sactions"):hide(compact or page ~= "stopwatch")
-  alarm_box:hide(not show_alarms)
+  alarm_box:hide(not show_alarms or ring ~= nil)
+  canvas:hide(show_alarms and not ring)
+  if show_alarms then refresh_alarm_list() end
   wfield:hide(not (page == "world" and not compact))
-  for _, p in ipairs(PAGES) do
-    local label = (p == id and "• " or "") .. TITLES[p]
-    win:find("tab_" .. p):set_text(label)
-    if built.stabs then win:find("stab_" .. p):set_text(label) end
-  end
   sync_actions()
   if not compact then
-    if show_alarms then afield:focus()
-    elseif page == "world" then wfield:focus()
+    -- Keep focus off text fields so the page's letter shortcuts work; N / A /
+    -- Tab reach the field.
+    if show_alarms and #alarms > 0 then alist:focus()
+    elseif show_alarms then afield:focus()
     else win_focus_tab() end
   end
   canvas:redraw()
 end
+
+relayout = function() set_page(page) end
 
 -- ---- keys -------------------------------------------------------------------------------------------
 
@@ -1043,6 +1041,9 @@ key("-", "Timer: one minute less", function()
 end)
 for d = 0, 9 do
   key(tostring(d), nil, function()
+    if page == "alarms" and not compact then        -- typing a time starts a new alarm
+      afield:focus(); afield:set_text(afield:text() .. d); return
+    end
     if page ~= "timer" or tmr.state ~= "idle" or #tmr.entry >= 6 then return end
     if d == 0 and tmr.entry == "" then return end
     tmr.entry = tmr.entry .. d
@@ -1100,7 +1101,17 @@ key("Esc", nil, function()
     afield._editing = nil
     afield:set_text("")
     alist:focus()
+  elseif page == "world" and wfield:text() ~= "" then
+    wfield:set_text(""); world_query = ""; canvas:redraw()
+  elseif not compact then
+    win_focus_tab()
   end
+end)
+for i, id in ipairs(PAGES) do
+  key("Ctrl+" .. i, "Show " .. TITLES[id], function() set_page(id) end)
+end
+key("n", "Alarms: new alarm / World: add a city", function()
+  if page == "alarms" then afield:focus() elseif page == "world" then wfield:focus() end
 end)
 key("d", "Delete the selected alarm", delete_alarm)
 key("e", "Edit the selected alarm", edit_alarm)

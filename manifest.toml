@@ -6,8 +6,8 @@
 # (tools/hil/m5_check.py, tools/sim_check.py).
 id          = "com.tab5os.clock"
 name        = "Clock"
-version     = "2.0.0"
-api         = 2                       # uses API level 2 (on_resize, file handlers, list empty text)
+version     = "2.1.0"
+api         = 5                       # uses API level 5 (ui.tabs)
 entry       = "main.lua"
 memory_mb   = 2
 permissions = ["background", "power.lock", "camera", "notify"]
